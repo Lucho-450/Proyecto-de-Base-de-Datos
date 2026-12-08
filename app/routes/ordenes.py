@@ -41,6 +41,22 @@ def crear_orden_completa(orden: NuevaOrden):
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Proveedor no encontrado o inactivo")
 
+            for item in orden.items:
+                cur.execute(
+                    """
+                    SELECT id_producto
+                    FROM producto
+                    WHERE id_producto = %s
+                      AND estado = 'ACTIVO';
+                    """,
+                    (item.id_producto,)
+                )
+                if not cur.fetchone():
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"El producto con ID {item.id_producto} no existe o está inactivo"
+                )
+            
             cur.execute("""
                 INSERT INTO orden_compra
                     (fecha_emision, fecha_entrega_prevista, estado, id_proveedor)
