@@ -307,7 +307,7 @@ La conexión con PostgreSQL se encuentra en `app/db.py` y utiliza las siguientes
 | DB_PORT | 5432 | Puerto de PostgreSQL |
 | DB_NAME | minimarket_db | Nombre de la base de datos |
 | DB_USER | postgres | Usuario de PostgreSQL |
-| DB_PASSWORD | postgres | Contraseña de conexión |
+| DB_PASSWORD | Sin valor predeterminado (obligatoria) | Contraseña de conexión |
 
 Configuración en Windows PowerShell:
 
@@ -329,7 +329,7 @@ export DB_USER=postgres
 export DB_PASSWORD="TU_CONTRASENA"
 ```
 
-La contraseña debe reemplazarse por la correspondiente al usuario configurado en PostgreSQL. No se deben publicar credenciales reales en el repositorio.
+La variable DB_PASSWORD es obligatoria y debe contener la contraseña correspondiente al usuario configurado en PostgreSQL. El backend no utiliza una contraseña predeterminada. No se deben publicar credenciales reales en el repositorio.
 
 ### 6.7. Ejecutar el servidor
 
