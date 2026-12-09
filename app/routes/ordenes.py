@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from decimal import Decimal
 from typing import List
 from app.db import get_connection
 
@@ -9,7 +10,10 @@ router = APIRouter(prefix="/ordenes", tags=["Órdenes de Compra (CRUD Complejo)"
 class ItemOrden(BaseModel):
     id_producto: int
     cantidad_solicitada: int
-    costo_unitario: float
+    costo_unitario: Decimal = Field(
+        max_digits=10,
+        decimal_places=2
+    )
 
 
 class NuevaOrden(BaseModel):
