@@ -152,18 +152,26 @@ def procesar_recepcion_acid(data: RecepcionRequest):
             ))
 
             cur.execute("""
-                UPDATE existencia
-                SET cantidad_disponible = cantidad_disponible + %s
-                WHERE id_lote = %s AND id_ubicacion = %s;
-            """, (data.cantidad_aceptada, data.id_lote, data.id_ubicacion))
+               INSERT INTO existencia (
+               id_lote,
+               id_ubicacion,
+               cantidad_disponible,
+               cantidad_reservada
+            )
+               VALUES (%s, %s, %s, 0)
+               ON CONFLICT (id_lote, id_ubicacion)
+               DO UPDATE SET
+               cantidad_disponible =
+               existencia.cantidad_disponible
+               + EXCLUDED.cantidad_disponible;
+               """, (
+               data.id_lote,
+               data.id_ubicacion,
+               data.cantidad_aceptada
+           ))
 
-            if cur.rowcount == 0:
-                cur.execute("""
-                    INSERT INTO existencia
-                        (id_lote, id_ubicacion, cantidad_disponible, cantidad_reservada)
-                    VALUES (%s, %s, %s, 0);
-                """, (data.id_lote, data.id_ubicacion, data.cantidad_aceptada))
 
+            
             cur.execute("""
                 INSERT INTO movimiento_inventario
                     (id_tipo_movimiento, id_producto, id_lote, id_ubicacion,
