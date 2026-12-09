@@ -28,6 +28,16 @@ El sistema cubre el ciclo operativo de inventario y abastecimiento mediante **18
 
 ## 2. Estructura del Repositorio
 
+
+* `app/main.py`: Punto de entrada de la API REST desarrollada con FastAPI.
+* `app/db.py`: Configuración y conexión con PostgreSQL mediante psycopg2.
+* `app/routes/ordenes.py`: Operaciones CRUD complejas de órdenes de compra.
+* `app/routes/recepciones.py`: Procesamiento de recepciones mediante transacciones ACID.
+* `app/routes/reportes.py`: Consultas de inventario y exportación de reportes CSV.
+* `app/routes/hibrido.py`: Actualización y búsqueda de atributos JSONB.
+* `requirements.txt`: Dependencias y versiones necesarias para ejecutar el backend.
+
+
 * `sql/01_ddl_tablas.sql`: Creación de las 18 tablas, llaves primarias, llaves foráneas y restricciones `CHECK` en `minimarket_db`.
 * `sql/02_dml_datos.sql`: Poblamiento inicial de datos y actualizaciones de prueba, con `TRUNCATE ... RESTART IDENTITY CASCADE` para permitir reejecuciones limpias sin duplicados ni desfase de secuencias.
 * `sql/03_indices_optimizacion.sql`: Creación de índices (`CREATE INDEX`) y consultas con `EXPLAIN ANALYZE` para evaluar el rendimiento.
@@ -177,7 +187,7 @@ PostgreSQL utilizó el índice para localizar los lotes que cumplían la condici
 | Consulta | Sin índice | Con índice | Reducción | Aceleración |
 |---|---:|---:|---:|---:|
 | Movimientos de inventario | 4.577 ms | 0.585 ms | 87.22 % | 7.82x |
-| Lotes por vencimiento | 9.342 ms | 1.354 ms | 85.51 % | 7.13x |
+| Lotes por vencimiento | 9.342 ms | 1.354 ms | 85.51 % | 6.90x |
 
 | Consulta | Plan sin índice | Plan con índice |
 |---|---|---|
@@ -215,3 +225,211 @@ Los datos sintéticos deben generarse únicamente en la base de datos de pruebas
 ## 5. Módulo `JSONB` (`04_modulo_jsonb.sql`)
 
 Se añadió la columna `atributos_extra` de tipo `JSONB` (con valor por defecto `'{}'::jsonb`) en la tabla `producto` para almacenar datos semiestructurados y variables según la categoría sin modificar el esquema relacional fijo. Además, se creó el índice invertido `idx_producto_atributos_gin` (`USING GIN`) para acelerar búsquedas dentro del `JSONB` y se cargaron atributos de ejemplo en los productos con `id_producto = 1` (datos de lácteos y refrigeración) e `id_producto = 4` (origen, estado de congelado y alérgenos). Al ejecutar el script en pgAdmin, **Messages** confirmó la ejecución (`Query returned successfully`) y **Data Output** mostró los registros actualizados con sus objetos `JSONB`.
+
+## 6. Instalación y configuración del backend
+
+### 6.1. Requisitos previos
+
+- Python 3.11 recomendado.
+- PostgreSQL.
+- pgAdmin 4 (opcional).
+- Git.
+- pip.
+
+El backend utiliza FastAPI para implementar los endpoints REST y psycopg2 para realizar consultas SQL directamente sobre PostgreSQL, sin utilizar un ORM.
+
+### 6.2. Clonar el repositorio
+
+```bash
+git clone https://github.com/Lucho-450/Proyecto-de-Base-de-Datos.git
+cd Proyecto-de-Base-de-Datos
+```
+
+### 6.3. Crear el entorno virtual
+
+```bash
+python -m venv .venv
+```
+
+Activar el entorno virtual en Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+En Linux o macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+### 6.4. Instalar las dependencias
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Las dependencias utilizadas son:
+
+| Dependencia | Versión | Función |
+|---|---|---|
+| FastAPI | 0.115.0 | Desarrollo de la API REST |
+| Uvicorn | 0.30.6 | Servidor ASGI |
+| psycopg2-binary | 2.9.9 | Conexión con PostgreSQL |
+| Pydantic | 2.9.2 | Validación de datos |
+
+### 6.5. Preparar la base de datos
+
+Crear la base de datos:
+
+```sql
+CREATE DATABASE minimarket_db;
+```
+
+Conectarse a `minimarket_db` y ejecutar los siguientes archivos SQL en orden:
+
+1. `sql/01_ddl_tablas.sql`
+2. `sql/02_dml_datos.sql`
+3. `sql/03_indices_optimizacion.sql`
+4. `sql/04_modulo_jsonb.sql`
+
+El script `05_pruebas_rendimiento.sql` es independiente y debe ejecutarse únicamente en una base de datos destinada a pruebas de rendimiento.
+
+El script `02_dml_datos.sql` elimina los registros existentes mediante TRUNCATE antes de cargar los datos iniciales. No debe ejecutarse sobre una base de datos con información que se desea conservar.
+
+### 6.6. Configurar la conexión
+
+La conexión con PostgreSQL se encuentra en `app/db.py` y utiliza las siguientes variables de entorno:
+
+| Variable | Valor predeterminado | Descripción |
+|---|---|---|
+| DB_HOST | localhost | Dirección del servidor |
+| DB_PORT | 5432 | Puerto de PostgreSQL |
+| DB_NAME | minimarket_db | Nombre de la base de datos |
+| DB_USER | postgres | Usuario de PostgreSQL |
+| DB_PASSWORD | postgres | Contraseña de conexión |
+
+Configuración en Windows PowerShell:
+
+```powershell
+$env:DB_HOST="localhost"
+$env:DB_PORT="5432"
+$env:DB_NAME="minimarket_db"
+$env:DB_USER="postgres"
+$env:DB_PASSWORD="TU_CONTRASENA"
+```
+
+Configuración en Linux o macOS:
+
+```bash
+export DB_HOST=localhost
+export DB_PORT=5432
+export DB_NAME=minimarket_db
+export DB_USER=postgres
+export DB_PASSWORD="TU_CONTRASENA"
+```
+
+La contraseña debe reemplazarse por la correspondiente al usuario configurado en PostgreSQL. No se deben publicar credenciales reales en el repositorio.
+
+### 6.7. Ejecutar el servidor
+
+Desde la carpeta raíz del proyecto:
+
+```bash
+python -m uvicorn app.main:app --reload
+```
+
+El servidor estará disponible en:
+
+- API: http://127.0.0.1:8000
+- Swagger UI: http://127.0.0.1:8000/docs
+- ReDoc: http://127.0.0.1:8000/redoc
+
+Swagger permite ejecutar y verificar los endpoints de manera interactiva sin necesidad de implementar una interfaz gráfica adicional.
+
+## 7. Endpoints disponibles
+
+### 7.1. Órdenes de compra
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/ordenes/` | Crear una orden con sus detalles |
+| GET | `/ordenes/` | Listar órdenes de compra detalladas |
+| PUT | `/ordenes/{id_orden}` | Actualizar una orden y sus detalles |
+| DELETE | `/ordenes/{id_orden}` | Eliminar una orden según las reglas del sistema |
+
+### 7.2. Recepción de mercadería
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/recepciones/procesar` | Procesar una recepción mediante una transacción ACID |
+
+El procesamiento registra la recepción y sus detalles, actualiza las existencias cuando existen cantidades aceptadas, registra los movimientos de inventario y actualiza el estado de la orden cuando se completan las cantidades solicitadas.
+
+La operación utiliza BEGIN, COMMIT y ROLLBACK explícitos, con aislamiento READ COMMITTED y bloqueo de la orden mediante FOR UPDATE.
+
+### 7.3. Reportes
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| GET | `/reportes/stock-por-categoria/csv` | Generar un reporte de stock por categoría en formato CSV |
+
+Ejemplo:
+
+```text
+http://127.0.0.1:8000/reportes/stock-por-categoria/csv?min_stock=10
+```
+
+### 7.4. Módulo híbrido JSONB
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| PUT | `/hibrido/producto/{id_producto}/atributos` | Actualizar los atributos adicionales de un producto |
+| GET | `/hibrido/productos/buscar` | Buscar productos mediante atributos JSONB |
+
+Ejemplo de búsqueda:
+
+```text
+http://127.0.0.1:8000/hibrido/productos/buscar?clave=lactosa&valor=true
+```
+
+La búsqueda utiliza el operador de contención `@>`, compatible con el índice GIN creado sobre la columna `atributos_extra`.
+
+## 8. Arquitectura del sistema
+
+El proyecto utiliza una arquitectura que separa la exposición de los servicios REST, la conexión con la base de datos y la definición del esquema relacional.
+
+```mermaid
+flowchart TD
+    A[Cliente / Swagger UI] --> B[FastAPI]
+    B --> C[Ordenes de compra]
+    B --> D[Recepcion ACID]
+    B --> E[Reportes CSV]
+    B --> F[Modulo JSONB]
+    C --> G[Conexion psycopg2]
+    D --> G
+    E --> G
+    F --> G
+    G --> H[(PostgreSQL)]
+```
+
+Las operaciones sobre la base de datos se realizan mediante consultas SQL parametrizadas. Las restricciones del esquema relacional y las transacciones protegen la integridad de la información.
+
+## 9. Verificación del funcionamiento
+
+Se proponen las siguientes pruebas funcionales mediante Swagger UI:
+
+| Prueba | Resultado esperado |
+|---|---|
+| Listar órdenes | Recuperación de órdenes y sus detalles |
+| Crear una orden válida | Registro de la orden y sus productos |
+| Crear una orden con un producto no asociado al proveedor | Rechazo de la operación |
+| Actualizar una orden válida | Actualización de la orden y sus detalles |
+| Eliminar una orden permitida | Eliminación de la orden y sus detalles |
+| Procesar una recepción válida | Confirmación de la transacción |
+| Procesar una recepción con cantidades inválidas | Rechazo de la operación |
+| Procesar una recepción totalmente rechazada | Registro sin incremento de existencias |
+| Exportar un reporte | Descarga de un archivo CSV |
+| Buscar mediante atributos JSONB | Recuperación de productos que cumplen la condición |
+
+Las pruebas deben realizarse sobre una base de datos preparada para desarrollo o evaluación.
