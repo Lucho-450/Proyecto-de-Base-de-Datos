@@ -41,6 +41,7 @@ def crear_orden_completa(orden: NuevaOrden):
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Proveedor no encontrado o inactivo")
 
+            
             for item in orden.items:
                 cur.execute("""
                     SELECT p.id_producto
@@ -50,19 +51,18 @@ def crear_orden_completa(orden: NuevaOrden):
                     WHERE p.id_producto = %s
                     AND pp.id_proveedor = %s
                     AND p.estado = 'ACTIVO';
-                    """,
-                (item.id_producto, orden.id_proveedor)
-                )
+                """, (item.id_producto, orden.id_proveedor))
 
                 if not cur.fetchone():
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"El producto con ID {item.id_producto} "
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"El producto con ID {item.id_producto} "
                             "no existe, está inactivo o no pertenece "
                             "al proveedor seleccionado"
                         )
-                )
+                    )
+
             
             cur.execute("""
                 INSERT INTO orden_compra
@@ -166,6 +166,7 @@ def actualizar_orden(id_orden: int, orden: NuevaOrden):
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Proveedor no encontrado o inactivo")
 
+            
             for item in orden.items:
                 cur.execute("""
                     SELECT p.id_producto
@@ -175,19 +176,18 @@ def actualizar_orden(id_orden: int, orden: NuevaOrden):
                     WHERE p.id_producto = %s
                     AND pp.id_proveedor = %s
                     AND p.estado = 'ACTIVO';
-                    """,
-                (item.id_producto, orden.id_proveedor)
-                )
+                """, (item.id_producto, orden.id_proveedor))
 
                 if not cur.fetchone():
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"El producto con ID {item.id_producto} "
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"El producto con ID {item.id_producto} "
                             "no existe, está inactivo o no pertenece "
                             "al proveedor seleccionado"
                         )
-                )
+                    )
+
             
             cur.execute("""
                 UPDATE orden_compra
