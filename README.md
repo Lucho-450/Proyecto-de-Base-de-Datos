@@ -225,14 +225,14 @@ Estos resultados corresponden a mediciones individuales sobre datos sintéticos.
 
 ### 4.9. Reproducción de las pruebas
 
-Para reproducir las pruebas de rendimiento, se debe crear una base de datos independiente y ejecutar los siguientes scripts en orden:
+Para reproducir las pruebas de rendimiento, se debe crear una base de datos independiente denominada minimarket_benchmark y ejecutar los siguientes scripts en orden:
 
 1. `sql/01_ddl_tablas.sql`
 2. `sql/02_dml_datos.sql`
 3. `sql/05_pruebas_rendimiento.sql`
 4. `sql/03_indices_optimizacion.sql`
 
-Los datos sintéticos deben generarse únicamente en la base de datos de pruebas, sin modificar los datos originales del sistema.
+El script 05_pruebas_rendimiento.sql verifica el nombre de la base de datos mediante current_database(). Si la base de datos no es minimarket_benchmark, se genera una excepción antes de insertar los registros sintéticos.
 
 ## 5. Módulo `JSONB` (`04_modulo_jsonb.sql`)
 
@@ -551,4 +551,43 @@ La eliminación de un lote permite conservar el producto asociado al registro me
 En el módulo híbrido se establecieron restricciones NOT NULL y CHECK sobre la columna `atributos_extra`, permitiendo almacenar únicamente objetos JSONB.
 
 Asimismo, el backend utiliza el tipo Decimal para los costos unitarios, con una precisión compatible con el tipo NUMERIC(10,2) de PostgreSQL.
+
+
+### 9.5. Verificación de las operaciones CRUD
+
+Se realizaron pruebas de las cuatro operaciones CRUD mediante Swagger UI sobre una base de datos independiente.
+
+| Método | Operación | Resultado |
+|---|---|---|
+| POST | Crear una orden de compra | Registro exitoso |
+| GET | Consultar órdenes y sus detalles | Recuperación correcta de los datos |
+| PUT | Actualizar cantidades, costos y fecha de entrega | Actualización exitosa |
+| DELETE | Eliminar una orden pendiente | Eliminación de la orden y sus detalles |
+| DELETE | Eliminar una orden inexistente | HTTP 404 |
+
+Durante la prueba se creó una orden de compra con los siguientes valores:
+
+| Campo | Valor inicial | Valor actualizado |
+|---|---|---|
+| Cantidad solicitada | 20 | 30 |
+| Costo unitario | 9.75 | 10.50 |
+| Fecha de entrega | 2026-12-15 | 2026-12-20 |
+| Estado | PENDIENTE | PENDIENTE |
+
+Posteriormente, se eliminó la orden y se verificó mediante consultas SQL que no quedaron registros asociados en las tablas orden_compra y detalle_orden_compra.
+
+La eliminación de los detalles se realizó mediante la restricción de integridad referencial ON DELETE CASCADE.
+
+### 9.6. Validaciones adicionales de integridad
+
+Se incorporaron las siguientes restricciones al esquema relacional:
+
+| Restricción | Tabla | Finalidad |
+|---|---|---|
+| chk_proveedor_ruc | proveedor | Exigir un RUC de 11 dígitos numéricos |
+| uq_detalle_conteo | detalle_conteo | Evitar duplicados con la misma combinación de conteo, producto, lote y ubicación cuando los identificadores no son nulos |
+| uq_codigo_por_proveedor | producto_proveedor | Evitar códigos comerciales duplicados dentro de un mismo proveedor |
+
+Estas restricciones complementan las validaciones del backend y permiten proteger la integridad de los datos directamente desde PostgreSQL.
+
 
