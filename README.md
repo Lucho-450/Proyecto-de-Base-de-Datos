@@ -433,3 +433,98 @@ Se proponen las siguientes pruebas funcionales mediante Swagger UI:
 | Buscar mediante atributos JSONB | Recuperación de productos que cumplen la condición |
 
 Las pruebas deben realizarse sobre una base de datos preparada para desarrollo o evaluación.
+
+
+### 9.1. Pruebas funcionales realizadas
+
+Se realizaron pruebas mediante Swagger UI y consultas SQL en pgAdmin para comprobar el funcionamiento de las operaciones de compra, recepción de mercadería y las restricciones de integridad.
+
+| Prueba | Resultado obtenido |
+|---|---|
+| Compilación del backend | Compilación sin errores |
+| Inicio del servidor FastAPI | Inicio correcto |
+| Creación de una orden de compra | Registro exitoso de la orden y sus detalles |
+| Recepción anterior a la fecha de emisión | Operación rechazada |
+| Recepción parcial de mercadería | Registro correcto de las cantidades aceptadas |
+| Recepción superior a la cantidad pendiente | Operación rechazada |
+| Recepción totalmente rechazada | Registro de la recepción con cero unidades aceptadas |
+| Recepción de todas las cantidades pendientes | Cambio automático de la orden al estado RECIBIDA |
+| Asociación incorrecta entre producto y lote | Rechazo mediante claves foráneas compuestas |
+| Almacenamiento de arreglos en atributos JSONB | Rechazo mediante una restricción CHECK |
+| Almacenamiento de valores NULL en atributos JSONB | Rechazo mediante una restricción NOT NULL |
+| Validación decimal de costos unitarios | Control de precisión y cantidad de decimales |
+
+### 9.2. Prueba de recepción parcial y cierre de una orden
+
+Se creó una orden de compra de 10 unidades del producto con identificador 1. Posteriormente, se realizaron tres recepciones.
+
+| Recepción | Cantidad recibida | Cantidad aceptada | Cantidad rechazada |
+|---|---:|---:|---:|
+| Primera recepción | 5 | 5 | 0 |
+| Segunda recepción | 3 | 0 | 3 |
+| Tercera recepción | 5 | 5 | 0 |
+| Total | 13 | 10 | 3 |
+
+El sistema mantuvo abierta la orden mientras existían cantidades pendientes. Las unidades rechazadas no se contabilizaron como cantidades aceptadas.
+
+Al completar las 10 unidades solicitadas, se verificó mediante una consulta SQL que la orden cambió automáticamente al estado RECIBIDA.
+
+### 9.3. Prueba de atomicidad mediante ROLLBACK
+
+Para comprobar la atomicidad de la transacción de recepción de mercadería, se utilizó una base de datos independiente denominada `minimarket_rollback_test`.
+
+Se creó una restricción temporal sobre la tabla `movimiento_inventario` para provocar un error controlado durante la inserción de un movimiento.
+
+```sql
+ALTER TABLE movimiento_inventario
+ADD CONSTRAINT chk_prueba_rollback
+CHECK (
+    observaciones IS DISTINCT FROM
+    'PRUEBA_ROLLBACK_CONTROLADO'
+);
+```
+
+Se procesó una recepción de 10 unidades aceptadas utilizando la observación `PRUEBA_ROLLBACK_CONTROLADO`.
+
+Durante el procesamiento, la transacción ejecutó las siguientes operaciones:
+
+1. Inicio de la transacción mediante BEGIN.
+2. Inserción de la recepción de mercadería.
+3. Inserción del detalle de recepción.
+4. Actualización de las existencias.
+5. Intento de inserción del movimiento de inventario.
+6. Incumplimiento de la restricción temporal.
+7. Ejecución de ROLLBACK.
+
+Los resultados obtenidos antes y después de la transacción fueron los siguientes:
+
+| Elemento evaluado | Antes | Después |
+|---|---:|---:|
+| Estado de la orden | PENDIENTE | PENDIENTE |
+| Cantidad disponible | 140 | 140 |
+| Cantidad reservada | 30 | 30 |
+| Registros de recepción | 3 | 3 |
+| Detalles de recepción | 3 | 3 |
+| Movimientos de inventario | 4 | 4 |
+
+También se comprobó que la recepción correspondiente a la transacción fallida no quedó registrada en la base de datos.
+
+Los resultados demostraron que las operaciones ejecutadas antes del error fueron revertidas, evitando que se almacenaran recepciones incompletas o cantidades de inventario inconsistentes.
+
+La restricción temporal debe eliminarse después de realizar la prueba:
+
+```sql
+ALTER TABLE movimiento_inventario
+DROP CONSTRAINT chk_prueba_rollback;
+```
+
+### 9.4. Restricciones adicionales de integridad
+
+Se implementaron claves foráneas compuestas en las tablas `movimiento_inventario` y `detalle_conteo` para garantizar que el lote registrado pertenezca al producto correspondiente.
+
+La eliminación de un lote permite conservar el producto asociado al registro mediante `ON DELETE SET NULL (id_lote)`.
+
+En el módulo híbrido se establecieron restricciones NOT NULL y CHECK sobre la columna `atributos_extra`, permitiendo almacenar únicamente objetos JSONB.
+
+Asimismo, el backend utiliza el tipo Decimal para los costos unitarios, con una precisión compatible con el tipo NUMERIC(10,2) de PostgreSQL.
+
