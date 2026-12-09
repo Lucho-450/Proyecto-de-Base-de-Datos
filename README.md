@@ -32,6 +32,7 @@ El sistema cubre el ciclo operativo de inventario y abastecimiento mediante **18
 * `sql/02_dml_datos.sql`: Poblamiento inicial de datos y actualizaciones de prueba, con `TRUNCATE ... RESTART IDENTITY CASCADE` para permitir reejecuciones limpias sin duplicados ni desfase de secuencias.
 * `sql/03_indices_optimizacion.sql`: Creación de índices (`CREATE INDEX`) y consultas con `EXPLAIN ANALYZE` para evaluar el rendimiento.
 * `sql/04_modulo_jsonb.sql`: Implementación de atributos flexibles en `JSONB` y creación de índice `GIN` sobre `producto`.
+* `sql/05_pruebas_rendimiento.sql`: Generación de 200 000 registros sintéticos para evaluar la optimización mediante índices en una base de datos independiente.
 * `README.md`: Documentación general del proyecto y evidencias de optimización.
 
 ## 3. Orden de Ejecución en PostgreSQL 19
@@ -42,69 +43,175 @@ El sistema cubre el ciclo operativo de inventario y abastecimiento mediante **18
 4. Ejecutar `sql/03_indices_optimizacion.sql` para aplicar los índices y validar planes de ejecución.
 5. Ejecutar `sql/04_modulo_jsonb.sql` para habilitar el módulo `JSONB`.
 
-## 4. Optimización y Pruebas de Rendimiento (EXPLAIN ANALYZE)
+## 4. Optimización y Pruebas de Rendimiento
 
-Se evaluó el comportamiento de dos índices mediante consultas ejecutadas antes y después de su creación. Para ello, se utilizó EXPLAIN ANALYZE en las tablas movimiento_inventario y lote.
+### 4.1. Metodología de evaluación
 
-### 4.1. Consulta de movimientos antes de crear el índice
+Para evaluar el rendimiento de las consultas, se creó una base de datos independiente denominada `minimarket_benchmark`. Mediante el script `sql/05_pruebas_rendimiento.sql`, se generaron 100 000 lotes y 100 000 movimientos de inventario sintéticos, obteniendo un total de 100 005 lotes y 100 004 movimientos.
 
-Se evaluó la búsqueda de movimientos por producto y fecha.
+Se utilizó `ANALYZE` para actualizar las estadísticas del planificador de PostgreSQL y `EXPLAIN (ANALYZE, BUFFERS)` para comparar los planes de ejecución, tiempos y accesos a bloques antes y después de crear los índices.
 
-<img width="890" height="743" alt="image" src="https://github.com/user-attachments/assets/dd59cf22-e5f6-417e-b2ba-164f3afc2ec7" />
+### 4.2. Movimientos de inventario sin índice
 
+Consulta evaluada:
 
-- *Plan de ejecución:* Seq Scan.
-- *Planning Time:* 0.216 ms.
-- *Execution Time:* 0.028 ms.
-- *Filas encontradas:* 2.
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT *
+FROM movimiento_inventario
+WHERE id_producto = 1
+AND fecha >= '2026-01-01';
+```
 
-### 4.2. Consulta de lotes antes de crear el índice
+Resultado:
 
-Se evaluó la búsqueda de lotes según su fecha de vencimiento.
+```text
+Seq Scan on movimiento_inventario
+  (cost=0.00..3140.06 rows=724 width=95)
+  (actual time=0.042..4.527 rows=335.00 loops=1)
+  Filter: ((fecha >= '2026-01-01 00:00:00'::timestamp without time zone) AND (id_producto = 1))
+  Rows Removed by Filter: 99669
+  Buffers: shared hit=1640
+Planning:
+  Buffers: shared hit=45
+Planning Time: 1.508 ms
+Execution Time: 4.577 ms
+```
 
-<img width="790" height="748" alt="image" src="https://github.com/user-attachments/assets/cbeed35d-11dc-490c-af7d-340484253871" />
+PostgreSQL realizó un escaneo secuencial sobre los 100 004 registros de la tabla, recuperando únicamente 335 movimientos y descartando 99 669 registros.
 
+### 4.3. Movimientos de inventario con índice
 
-- *Plan de ejecución:* Seq Scan.
-- *Planning Time:* 0.171 ms.
-- *Execution Time:* 0.026 ms.
-- *Filas encontradas:* 3.
+Se creó un índice compuesto de tipo B-tree:
 
-### 4.3. Consulta de movimientos después de crear el índice
+```sql
+CREATE INDEX idx_movimiento_producto_fecha
+ON movimiento_inventario (id_producto, fecha DESC);
+```
 
-Se repitió la misma consulta después de crear el índice idx_movimiento_producto_fecha.
+Resultado de la misma consulta:
 
-<img width="947" height="752" alt="image" src="https://github.com/user-attachments/assets/b4e137f9-59b1-4f66-85fa-9064586baf5e" />
+```text
+Bitmap Heap Scan on movimiento_inventario
+  (cost=11.71..1326.12 rows=724 width=95)
+  (actual time=0.198..0.536 rows=335.00 loops=1)
+  Recheck Cond: ((id_producto = 1) AND (fecha >= '2026-01-01 00:00:00'::timestamp without time zone))
+  Heap Blocks: exact=334
+  Buffers: shared hit=334 read=2
+  -> Bitmap Index Scan on idx_movimiento_producto_fecha
+     (cost=0.00..11.53 rows=724 width=0)
+     (actual time=0.124..0.124 rows=335.00 loops=1)
+     Index Cond: ((id_producto = 1) AND (fecha >= '2026-01-01 00:00:00'::timestamp without time zone))
+     Index Searches: 1
+     Buffers: shared read=2
+Planning:
+  Buffers: shared hit=5 read=1
+Planning Time: 3.183 ms
+Execution Time: 0.585 ms
+```
 
+El planificador utilizó el índice compuesto para localizar los registros correspondientes al producto y al intervalo de fechas solicitado. El tiempo de ejecución disminuyó de 4.577 ms a 0.585 ms, mientras que los accesos a bloques durante la ejecución se redujeron de 1640 a 336.
 
-- *Plan de ejecución:* Seq Scan.
-- *Planning Time:* 0.327 ms.
-- *Execution Time:* 0.033 ms.
-- *Filas encontradas:* 2.
+### 4.4. Lotes sin índice
 
-### 4.4. Consulta de lotes después de crear el índice
+Consulta evaluada:
 
-Se repitió la misma consulta después de crear el índice idx_lote_vencimiento.
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT *
+FROM lote
+WHERE fecha_vencimiento <= DATE '2026-12-31';
+```
 
-<img width="693" height="747" alt="image" src="https://github.com/user-attachments/assets/d9d4a9eb-9db8-467a-b2b1-6a59b7d0e335" />
+Resultado:
 
-- *Plan de ejecución:* Seq Scan.
-- *Planning Time:* 0.236 ms.
-- *Execution Time:* 0.020 ms.
-- *Filas encontradas:* 3.
+```text
+Seq Scan on lote
+  (cost=0.00..1986.06 rows=1819 width=29)
+  (actual time=0.021..9.245 rows=1003.00 loops=1)
+  Filter: (fecha_vencimiento <= '2026-12-31'::date)
+  Rows Removed by Filter: 99002
+  Buffers: shared hit=736
+Planning:
+  Buffers: shared hit=27
+Planning Time: 1.861 ms
+Execution Time: 9.342 ms
+```
 
-### 4.5. Índices creados y justificación
+La consulta realizó un escaneo secuencial sobre los 100 005 lotes existentes, recuperando 1003 registros y descartando 99 002.
 
-| Índice | Tabla | Columnas | Justificación técnica |
-| :--- | :--- | :--- | :--- |
-| idx_movimiento_producto_fecha | movimiento_inventario | id_producto, fecha DESC | Facilita las consultas que filtran movimientos por producto y fecha, y puede apoyar ordenamientos cronológicos descendentes. |
-| idx_lote_vencimiento | lote | fecha_vencimiento | Facilita las consultas que filtran lotes por fecha de vencimiento. |
+### 4.5. Lotes con índice
 
-### 4.6. Análisis de resultados
+Se creó un índice B-tree sobre la fecha de vencimiento:
 
-En las pruebas realizadas, PostgreSQL utilizó Seq Scan en las cuatro ejecuciones, incluso después de crear los índices. Esto se debe a que las tablas contienen pocos registros y el planificador considera conveniente realizar un escaneo secuencial.
+```sql
+CREATE INDEX idx_lote_vencimiento
+ON lote (fecha_vencimiento);
+```
 
-Los tiempos de ejecución fueron muy pequeños y presentaron variaciones entre las pruebas. Por ello, con el volumen de datos utilizado no se pudo comprobar una mejora de rendimiento atribuible a los índices. Sin embargo, estos permiten preparar la base de datos para consultas sobre un mayor volumen de información.
+Resultado de la misma consulta:
+
+```text
+Bitmap Heap Scan on lote
+  (cost=22.39..781.13 rows=1819 width=29)
+  (actual time=0.346..1.254 rows=1003.00 loops=1)
+  Recheck Cond: (fecha_vencimiento <= '2026-12-31'::date)
+  Heap Blocks: exact=736
+  Buffers: shared hit=738
+  -> Bitmap Index Scan on idx_lote_vencimiento
+     (cost=0.00..21.93 rows=1819 width=0)
+     (actual time=0.168..0.168 rows=1003.00 loops=1)
+     Index Cond: (fecha_vencimiento <= '2026-12-31'::date)
+     Index Searches: 1
+     Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=6 read=3
+Planning Time: 1.719 ms
+Execution Time: 1.354 ms
+```
+
+PostgreSQL utilizó el índice para localizar los lotes que cumplían la condición de vencimiento. El tiempo de ejecución disminuyó de 9.342 ms a 1.354 ms, conservando la misma cantidad de registros recuperados.
+
+### 4.6. Comparación de resultados
+
+| Consulta | Sin índice | Con índice | Reducción | Aceleración |
+|---|---:|---:|---:|---:|
+| Movimientos de inventario | 4.577 ms | 0.585 ms | 87.22 % | 7.82x |
+| Lotes por vencimiento | 9.342 ms | 1.354 ms | 85.51 % | 7.13x |
+
+| Consulta | Plan sin índice | Plan con índice |
+|---|---|---|
+| Movimientos de inventario | Seq Scan | Bitmap Heap Scan / Bitmap Index Scan |
+| Lotes por vencimiento | Seq Scan | Bitmap Heap Scan / Bitmap Index Scan |
+
+### 4.7. Justificación de los índices
+
+| Índice | Tipo | Columnas | Justificación |
+|---|---|---|---|
+| idx_movimiento_producto_fecha | B-tree compuesto | id_producto, fecha DESC | Optimiza consultas de movimientos que filtran por producto y rangos de fechas. También puede facilitar consultas con ordenamiento cronológico descendente. |
+| idx_lote_vencimiento | B-tree | fecha_vencimiento | Facilita consultas por rangos de fechas para identificar lotes próximos a vencer o vencidos. |
+
+### 4.8. Análisis de resultados
+
+En las pruebas iniciales, realizadas con pocos registros, PostgreSQL utilizó escaneos secuenciales incluso después de crear los índices. Al incrementar el volumen de datos, el planificador seleccionó estrategias de acceso mediante Bitmap Index Scan en ambas consultas.
+
+En la consulta de movimientos de inventario, el índice compuesto permitió reducir tanto el tiempo de ejecución como los accesos a bloques. En la consulta de lotes, el tiempo de ejecución disminuyó, aunque la cantidad de bloques consultados se mantuvo prácticamente constante.
+
+Los resultados muestran reducciones del tiempo de ejecución del 87.22 % y 85.51 %, respectivamente, para las ejecuciones evaluadas. En ambos casos se recuperó la misma cantidad de filas antes y después de crear los índices.
+
+Estos resultados corresponden a mediciones individuales sobre datos sintéticos. Los tiempos pueden variar según el volumen de información, la distribución de los datos, el estado de la memoria caché y los recursos del equipo.
+
+### 4.9. Reproducción de las pruebas
+
+Para reproducir las pruebas de rendimiento, se debe crear una base de datos independiente y ejecutar los siguientes scripts en orden:
+
+1. `sql/01_ddl_tablas.sql`
+2. `sql/02_dml_datos.sql`
+3. `sql/05_pruebas_rendimiento.sql`
+4. `sql/03_indices_optimizacion.sql`
+
+Los datos sintéticos deben generarse únicamente en la base de datos de pruebas, sin modificar los datos originales del sistema.
+
 ## 5. Módulo `JSONB` (`04_modulo_jsonb.sql`)
 
 Se añadió la columna `atributos_extra` de tipo `JSONB` (con valor por defecto `'{}'::jsonb`) en la tabla `producto` para almacenar datos semiestructurados y variables según la categoría sin modificar el esquema relacional fijo. Además, se creó el índice invertido `idx_producto_atributos_gin` (`USING GIN`) para acelerar búsquedas dentro del `JSONB` y se cargaron atributos de ejemplo en los productos con `id_producto = 1` (datos de lácteos y refrigeración) e `id_producto = 4` (origen, estado de congelado y alérgenos). Al ejecutar el script en pgAdmin, **Messages** confirmó la ejecución (`Query returned successfully`) y **Data Output** mostró los registros actualizados con sus objetos `JSONB`.
