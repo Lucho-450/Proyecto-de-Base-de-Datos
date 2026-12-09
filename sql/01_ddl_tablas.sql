@@ -46,7 +46,9 @@ CREATE TABLE proveedor (
     direccion VARCHAR(255) NOT NULL,
     telefono VARCHAR(20) NULL,
     correo VARCHAR(100) NULL,
-    estado VARCHAR(20) NOT NULL CHECK (estado IN ('ACTIVO', 'INACTIVO'))
+    estado VARCHAR(20) NOT NULL CHECK (estado IN ('ACTIVO', 'INACTIVO')),
+    CONSTRAINT chk_proveedor_ruc
+        CHECK (ruc ~ '^[0-9]{11}$')
 );
 
 -- 6. Tabla PRODUCTO_PROVEEDOR
