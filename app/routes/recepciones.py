@@ -82,6 +82,41 @@ def procesar_recepcion_acid(data: RecepcionRequest):
                 )
 
             cur.execute("""
+                SELECT
+                    doc.cantidad_solicitada,
+                    COALESCE((
+                        SELECT SUM(dr.cantidad_aceptada)
+                        FROM recepcion_mercaderia rm
+                        JOIN detalle_recepcion dr
+                            ON rm.id_recepcion = dr.id_recepcion
+                        JOIN lote l
+                            ON dr.id_lote = l.id_lote
+                        WHERE rm.id_orden = doc.id_orden
+                          AND l.id_producto = doc.id_producto
+                          AND rm.estado = 'COMPLETADA'
+                    ), 0) AS cantidad_aceptada
+                FROM detalle_orden_compra doc
+                WHERE doc.id_orden = %s
+                  AND doc.id_producto = %s;
+            """, (data.id_orden, data.id_producto))
+
+            cantidades = cur.fetchone()
+
+            cantidad_pendiente = (
+                cantidades["cantidad_solicitada"]
+                - cantidades["cantidad_aceptada"]
+            )
+
+            if data.cantidad_aceptada > cantidad_pendiente:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "La cantidad aceptada supera la cantidad "
+                        f"pendiente del producto: {cantidad_pendiente}"
+                    )
+                )
+            
+            cur.execute("""
                 SELECT id_ubicacion
                 FROM ubicacion_almacen
                 WHERE id_ubicacion = %s
@@ -154,15 +189,28 @@ def procesar_recepcion_acid(data: RecepcionRequest):
 
             total_recibido = cur.fetchone()["cantidad_recibida"]
 
-            cur.execute("""
-                SELECT COALESCE(SUM(cantidad_solicitada), 0) AS cantidad_solicitada
-                FROM detalle_orden_compra
-                WHERE id_orden = %s;
+           cur.execute("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM detalle_orden_compra doc
+                    WHERE doc.id_orden = %s
+                      AND doc.cantidad_solicitada > COALESCE((
+                          SELECT SUM(dr.cantidad_aceptada)
+                          FROM recepcion_mercaderia rm
+                          JOIN detalle_recepcion dr
+                              ON rm.id_recepcion = dr.id_recepcion
+                          JOIN lote l
+                              ON dr.id_lote = l.id_lote
+                          WHERE rm.id_orden = doc.id_orden
+                            AND l.id_producto = doc.id_producto
+                            AND rm.estado = 'COMPLETADA'
+                      ), 0)
+                ) AS hay_pendientes;
             """, (data.id_orden,))
 
-            total_solicitado = cur.fetchone()["cantidad_solicitada"]
+            hay_pendientes = cur.fetchone()["hay_pendientes"]
 
-            if total_recibido >= total_solicitado:
+            if not hay_pendientes:
                 cur.execute("""
                     UPDATE orden_compra
                     SET estado = 'RECIBIDA'
