@@ -5,6 +5,17 @@
 
 BEGIN;
 
+-- Verificar que se utilice exclusivamente la base de rendimiento
+DO $$
+BEGIN
+    IF current_database() <> 'minimarket_benchmark' THEN
+        RAISE EXCEPTION
+            'El benchmark solo puede ejecutarse en minimarket_benchmark. Base actual: %',
+            current_database();
+    END IF;
+END;
+$$;
+
 -- 1. Generar 100 000 lotes de prueba
 INSERT INTO lote (
     numero_lote,
