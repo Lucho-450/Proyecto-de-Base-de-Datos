@@ -27,16 +27,31 @@ def exportar_stock_categoria_csv(min_stock: int = 10):
             rows = cur.fetchall()
 
         output = io.StringIO()
-        writer = csv.writer(output)
-        writer.writerow(["categoria", "total_productos", "stock_disponible_total", "stock_reservado_total"])
-        for r in rows:
-            writer.writerow([r["categoria"], r["total_productos"], r["stock_disponible_total"], r["stock_reservado_total"]])
+        writer = csv.writer(output, delimiter=";")
 
-        output.seek(0)
+        writer.writerow([
+          "categoria",
+          "total_productos",
+          "stock_disponible_total",
+          "stock_reservado_total"
+        ])
+
+        for r in rows:
+           writer.writerow([
+             r["categoria"],
+             r["total_productos"],
+             r["stock_disponible_total"],
+             r["stock_reservado_total"]
+        ])
+
+        csv_content = "\ufeff" + output.getvalue()
+
         return StreamingResponse(
-            iter([output.getvalue()]),
-            media_type="text/csv",
-            headers={"Content-Disposition": "attachment; filename=reporte_stock_categorias.csv"}
-        )
+          iter([csv_content]),
+          media_type="text/csv; charset=utf-8",
+          headers={
+             "Content-Disposition": "attachment; filename=reporte_stock_categorias.csv"
+          }
+    )
     finally:
         conn.close()
