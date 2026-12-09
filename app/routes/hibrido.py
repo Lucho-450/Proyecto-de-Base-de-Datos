@@ -28,16 +28,29 @@ def actualizar_atributos_jsonb(id_producto: int, payload: AtributosExtra):
     finally:
         conn.close()
 
+
 @router.get("/productos/buscar")
 def buscar_por_atributo(clave: str, valor: str):
+
+    try:
+        filtro = json.dumps(
+            {clave: json.loads(valor)},
+            allow_nan=False
+        )
+    except ValueError:
+        filtro = json.dumps({clave: valor})
+
     conn = get_connection()
+
     try:
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT id_producto, nombre, atributos_extra
                 FROM producto
-                WHERE atributos_extra ->> %s = %s;
-            """, (clave, valor))
+                WHERE atributos_extra @> %s::jsonb;
+            """, (filtro,))
+
             return cur.fetchall()
+
     finally:
         conn.close()
