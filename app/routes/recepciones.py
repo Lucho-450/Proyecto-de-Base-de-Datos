@@ -1,6 +1,7 @@
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from datetime import date
 from psycopg2.extensions import (
     TRANSACTION_STATUS_INTRANS,
     TRANSACTION_STATUS_INERROR
@@ -12,7 +13,7 @@ router = APIRouter(prefix="/recepciones", tags=["Recepción de Mercadería (ACID
 
 class RecepcionRequest(BaseModel):
     id_orden: int
-    fecha_recepcion: str
+    fecha_recepcion: date
     id_lote: int
     id_producto: int
     id_ubicacion: int
@@ -53,23 +54,31 @@ def procesar_recepcion_acid(data: RecepcionRequest):
             cur.execute("BEGIN ISOLATION LEVEL READ COMMITTED;")
 
             cur.execute("""
-                SELECT estado
-
+                SELECT estado, fecha_emision
                 FROM orden_compra
                 WHERE id_orden = %s
                 FOR UPDATE;
             """, (data.id_orden,))
+
 
             orden = cur.fetchone()
 
             if not orden:
                 raise HTTPException(status_code=404, detail="Orden no encontrada")
 
+            
             if orden["estado"] not in ("PENDIENTE", "ENVIADA"):
                 raise HTTPException(
                     status_code=400,
                     detail="La orden no está en un estado válido para recibir mercadería"
                 )
+
+            if data.fecha_recepcion < orden["fecha_emision"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail="La fecha de recepción no puede ser anterior a la fecha de emisión de la orden"
+                )
+
 
             cur.execute("""
                 SELECT l.id_lote
