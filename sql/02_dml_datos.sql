@@ -56,15 +56,15 @@ VALUES ('LAI-001', 9.50, 2, 1, 1),
 ('AFV-101', 5.20, 1, 5, 5);
 
 
+
 -- 7. Tabla ORDEN_COMPRA
 INSERT INTO orden_compra (fecha_emision, fecha_entrega_prevista, estado, id_proveedor)
-VALUES ('2026-11-01', '2026-11-05', 'ENVIADA', 1),
-       ('2026-11-02', '2026-11-06', 'PENDIENTE', 2),
+VALUES ('2026-11-01', '2026-11-05', 'RECIBIDA', 1),
+       ('2026-11-02', '2026-11-06', 'ENVIADA', 2),
        ('2026-11-02', '2026-11-04', 'PENDIENTE', 3),
        ('2026-11-03', '2026-11-07', 'RECIBIDA', 4),
        ('2026-11-03', '2026-11-05', 'CANCELADA', 5);
 
-UPDATE orden_compra SET estado = 'RECIBIDA' WHERE id_orden = 2;
 
 -- 8. Tabla DETALLE_ORDEN_COMPRA
 INSERT INTO detalle_orden_compra (cantidad_solicitada, costo_unitario, id_orden, id_producto)
@@ -124,12 +124,31 @@ VALUES ('Ingreso por Compra', 'Entrada de mercadería desde proveedor', 'ENTRADA
        ('Ajuste Positivo', 'Incremento de stock por conteo físico', 'ENTRADA'),
        ('Merma o Vencimiento', 'Baja de inventario por deterioro', 'SALIDA');
 
+
 -- 15. Tabla MOVIMIENTO_INVENTARIO
-INSERT INTO movimiento_inventario (id_tipo_movimiento, id_producto, id_lote, id_ubicacion, cantidad, referencia_operacion, observaciones)
-VALUES (1, 1, 1, 1, 100.0000, 'REC-001', 'Ingreso inicial de Leche Laive'),
-       (1, 2, 2, 3, 48.0000, 'REC-002', 'Ingreso de Chorizo a cámara fría'),
-       (2, 1, 1, 1, 10.0000, 'PED-104', 'Despacho a sala de ventas'),
-       (4, 2, 2, 3, 2.0000, 'MER-005', 'Empaque dañado en recepción');
+INSERT INTO movimiento_inventario (
+    id_tipo_movimiento,
+    id_producto,
+    id_lote,
+    id_ubicacion,
+    fecha,
+    cantidad,
+    referencia_operacion,
+    observaciones
+)
+VALUES
+    (1, 1, 1, 1, '2026-11-05 09:00:00', 100.0000,
+     'REC-001', 'Ingreso inicial de Leche Laive'),
+
+    (1, 2, 2, 3, '2026-11-06 10:00:00', 48.0000,
+     'REC-002', 'Ingreso de Chorizo a cámara fría'),
+
+    (2, 1, 1, 1, '2026-11-05 15:00:00', 10.0000,
+     'PED-104', 'Despacho a sala de ventas'),
+
+    (4, 2, 2, 3, '2026-11-06 11:00:00', 2.0000,
+     'MER-005', 'Empaque dañado en recepción');
+
 
 -- 16. Tabla CONTEO_INVENTARIO
 INSERT INTO conteo_inventario (fecha_inicio, fecha_fin, estado, observaciones)
