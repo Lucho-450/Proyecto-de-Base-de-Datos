@@ -25,14 +25,18 @@ CREATE TABLE producto (
     id_unidad INTEGER NOT NULL REFERENCES unidad_medida(id_unidad)
 );
 
+
 -- 4. Tabla REGLA_REPOSICION
 CREATE TABLE regla_reposicion (
     id_regla SERIAL PRIMARY KEY,
     stock_minimo INTEGER NOT NULL CHECK (stock_minimo >= 0),
     stock_maximo INTEGER NOT NULL CHECK (stock_maximo >= stock_minimo),
-    punto_reposicion INTEGER NOT NULL CHECK (punto_reposicion >= 0),
-    id_producto INTEGER UNIQUE NOT NULL REFERENCES producto(id_producto) ON DELETE CASCADE
+    punto_reposicion INTEGER NOT NULL,
+    id_producto INTEGER UNIQUE NOT NULL REFERENCES producto(id_producto) ON DELETE CASCADE,
+    CONSTRAINT chk_punto_reposicion
+        CHECK (punto_reposicion BETWEEN stock_minimo AND stock_maximo)
 );
+
 
 -- 5. Tabla PROVEEDOR
 CREATE TABLE proveedor (
@@ -148,13 +152,18 @@ CREATE TABLE movimiento_inventario (
     observaciones TEXT
 );
 
+
 -- 16. Tabla CONTEO_INVENTARIO
 CREATE TABLE conteo_inventario (
     id_conteo SERIAL PRIMARY KEY,
     fecha_inicio TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_fin TIMESTAMP,
     estado VARCHAR(20) NOT NULL,
-    observaciones TEXT
+    observaciones TEXT,
+    CONSTRAINT chk_estado_conteo
+        CHECK (estado IN ('EN_PROCESO', 'CERRADO', 'ANULADO')),
+    CONSTRAINT chk_fechas_conteo
+        CHECK (fecha_fin IS NULL OR fecha_fin >= fecha_inicio)
 );
 
 
@@ -169,6 +178,8 @@ CREATE TABLE detalle_conteo (
     cantidad_contada NUMERIC(14,4) NOT NULL DEFAULT 0 CHECK (cantidad_contada >= 0)
 );
 
+
+
 -- 18. Tabla AJUSTE_INVENTARIO
 CREATE TABLE ajuste_inventario (
     id_ajuste SERIAL PRIMARY KEY,
@@ -176,7 +187,11 @@ CREATE TABLE ajuste_inventario (
     fecha TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     cantidad_ajustada NUMERIC(14,4) NOT NULL,
     motivo VARCHAR(255) NOT NULL,
-    estado VARCHAR(20) NOT NULL
+    estado VARCHAR(20) NOT NULL,
+    CONSTRAINT chk_estado_ajuste
+        CHECK (estado IN ('PENDIENTE', 'APROBADO', 'RECHAZADO')),
+    CONSTRAINT chk_cantidad_ajustada
+        CHECK (cantidad_ajustada <> 0)
 );
 
 
