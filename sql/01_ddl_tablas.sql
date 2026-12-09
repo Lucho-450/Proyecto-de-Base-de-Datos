@@ -59,7 +59,9 @@ CREATE TABLE producto_proveedor (
     plazo_entrega INTEGER NOT NULL CHECK (plazo_entrega > 0),
     id_proveedor INTEGER NOT NULL REFERENCES proveedor(id_proveedor) ON DELETE CASCADE,
     id_producto INTEGER NOT NULL REFERENCES producto(id_producto) ON DELETE CASCADE,
-    UNIQUE (id_proveedor, id_producto)
+    UNIQUE (id_proveedor, id_producto),
+    CONSTRAINT uq_codigo_por_proveedor
+        UNIQUE (id_proveedor, codigo_proveedor)
 );
 
 -- 7. Tabla ORDEN_COMPRA
