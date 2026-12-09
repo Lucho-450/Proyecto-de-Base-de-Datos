@@ -1,6 +1,24 @@
 -- Columna semi-estructurada JSONB para atributos variables por categoría
+BEGIN;
+
 ALTER TABLE producto
 ADD COLUMN IF NOT EXISTS atributos_extra JSONB DEFAULT '{}'::jsonb;
+
+UPDATE producto
+SET atributos_extra = '{}'::jsonb
+WHERE atributos_extra IS NULL;
+
+ALTER TABLE producto
+ALTER COLUMN atributos_extra SET NOT NULL;
+
+ALTER TABLE producto
+DROP CONSTRAINT IF EXISTS chk_atributos_extra_objeto;
+
+ALTER TABLE producto
+ADD CONSTRAINT chk_atributos_extra_objeto
+CHECK (jsonb_typeof(atributos_extra) = 'object');
+
+COMMIT;
 
 -- Índice GIN para búsquedas rápidas dentro del JSONB
 CREATE INDEX IF NOT EXISTS idx_producto_atributos_gin ON producto USING GIN (atributos_extra);
