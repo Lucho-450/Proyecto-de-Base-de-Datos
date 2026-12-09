@@ -1,5 +1,10 @@
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from psycopg2.extensions import (
+    TRANSACTION_STATUS_INTRANS,
+    TRANSACTION_STATUS_INERROR
+)
 from app.db import get_connection
 
 router = APIRouter(prefix="/recepciones", tags=["Recepción de Mercadería (ACID)"])
@@ -41,9 +46,15 @@ def procesar_recepcion_acid(data: RecepcionRequest):
             )
 
 
+        
+        conn.autocommit = True
+
         with conn.cursor() as cur:
+            cur.execute("BEGIN ISOLATION LEVEL READ COMMITTED;")
+
             cur.execute("""
                 SELECT estado
+
                 FROM orden_compra
                 WHERE id_orden = %s
                 FOR UPDATE;
@@ -210,24 +221,37 @@ def procesar_recepcion_acid(data: RecepcionRequest):
                     WHERE id_orden = %s;
                 """, (data.id_orden,))
 
-        conn.commit()
+        
+            cur.execute("COMMIT;")
 
         return {
+
             "mensaje": "Recepción procesada correctamente",
             "id_recepcion": id_recepcion,
             "cantidad_aceptada": data.cantidad_aceptada,
             "cantidad_rechazada": data.cantidad_rechazada
         }
-
+    
     except HTTPException:
-        conn.rollback()
+        if conn.get_transaction_status() in (
+            TRANSACTION_STATUS_INTRANS,
+            TRANSACTION_STATUS_INERROR
+        ):
+            with conn.cursor() as cur:
+                cur.execute("ROLLBACK;")
         raise
 
     except Exception as e:
-        conn.rollback()
+        if conn.get_transaction_status() in (
+            TRANSACTION_STATUS_INTRANS,
+            TRANSACTION_STATUS_INERROR
+        ):
+            with conn.cursor() as cur:
+                cur.execute("ROLLBACK;")
+
         raise HTTPException(
             status_code=400,
-            detail=f"Transacción revertida (ROLLBACK): {str(e)}"
+            detail=f"Error al procesar la recepción: {str(e)}"
         )
 
     finally:
