@@ -26,6 +26,18 @@ El sistema cubre el ciclo operativo de inventario y abastecimiento mediante **18
 * En `orden_compra`, los estados permitidos están restringidos a: `PENDIENTE`, `ENVIADA`, `RECIBIDA` y `CANCELADA`.
 * Las relaciones entre tablas mantienen la integridad referencial (`FOREIGN KEY`) y las restricciones de dominio (`CHECK`) en estados, cantidades y fechas.
 
+
+#### Gestión de existencias
+
+La cantidad disponible representa las unidades libres para futuras operaciones, mientras que la cantidad reservada representa las unidades comprometidas.
+
+El stock físico total corresponde a la suma de ambas cantidades.
+
+Las dos cantidades deben ser mayores o iguales a cero. No se exige que la cantidad reservada sea menor o igual a la disponible, debido a que representan conjuntos diferentes de unidades del inventario.
+
+Durante una recepción de mercadería, únicamente las unidades aceptadas incrementan la cantidad disponible.
+
+
 ## 2. Estructura del Repositorio
 
 
