@@ -40,11 +40,6 @@ def procesar_recepcion_acid(data: RecepcionRequest):
                 detail="La cantidad recibida debe ser igual a la aceptada más la rechazada"
             )
 
-        if data.cantidad_aceptada == 0:
-            raise HTTPException(
-                status_code=400,
-                detail="Debe existir al menos una unidad aceptada para registrar el ingreso"
-            )
 
         with conn.cursor() as cur:
             cur.execute("""
@@ -151,40 +146,40 @@ def procesar_recepcion_acid(data: RecepcionRequest):
                 data.cantidad_rechazada
             ))
 
-            cur.execute("""
-               INSERT INTO existencia (
-               id_lote,
-               id_ubicacion,
-               cantidad_disponible,
-               cantidad_reservada
-            )
-               VALUES (%s, %s, %s, 0)
-               ON CONFLICT (id_lote, id_ubicacion)
-               DO UPDATE SET
-               cantidad_disponible =
-               existencia.cantidad_disponible
-               + EXCLUDED.cantidad_disponible;
-               """, (
-               data.id_lote,
-               data.id_ubicacion,
-               data.cantidad_aceptada
-           ))
-
-
-            
-            cur.execute("""
-                INSERT INTO movimiento_inventario
-                    (id_tipo_movimiento, id_producto, id_lote, id_ubicacion,
-                     cantidad, referencia_operacion, observaciones)
-                VALUES (1, %s, %s, %s, %s, %s, %s);
-            """, (
-                data.id_producto,
+            if data.cantidad_aceptada > 0:
+              cur.execute("""
+                INSERT INTO existencia (
+                    id_lote,
+                    id_ubicacion,
+                    cantidad_disponible,
+                    cantidad_reservada
+                )
+                VALUES (%s, %s, %s, 0)
+                ON CONFLICT (id_lote, id_ubicacion)
+                DO UPDATE SET
+                   cantidad_disponible =
+                   existencia.cantidad_disponible
+                   + EXCLUDED.cantidad_disponible;
+                   """, (
                 data.id_lote,
                 data.id_ubicacion,
-                data.cantidad_aceptada,
-                f"REC-{id_recepcion}",
-                data.observaciones
-            ))
+                data.cantidad_aceptada
+                ))
+
+                cur.execute("""
+                   INSERT INTO movimiento_inventario
+                   (id_tipo_movimiento, id_producto,
+                   id_lote, id_ubicacion, cantidad,
+                   referencia_operacion, observaciones)
+                   VALUES (1, %s, %s, %s, %s, %s, %s);
+                   """, (
+                   data.id_producto,
+                   data.id_lote,
+                   data.id_ubicacion,
+                   data.cantidad_aceptada,
+                   f"REC-{id_recepcion}",
+                   data.observaciones
+                 ))
 
             cur.execute("""
                 SELECT
