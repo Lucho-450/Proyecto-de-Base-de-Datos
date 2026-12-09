@@ -96,6 +96,7 @@ CREATE TABLE lote (
     fecha_fabricacion DATE NULL,
     fecha_vencimiento DATE NOT NULL,
     id_producto INTEGER NOT NULL REFERENCES producto(id_producto),
+    CONSTRAINT uq_lote_producto UNIQUE (id_lote, id_producto),
     CHECK (fecha_fabricacion IS NULL OR fecha_vencimiento > fecha_fabricacion)
 );
 
@@ -144,12 +145,16 @@ CREATE TABLE movimiento_inventario (
     id_movimiento SERIAL PRIMARY KEY,
     id_tipo_movimiento INT NOT NULL REFERENCES tipo_movimiento(id_tipo_movimiento),
     id_producto INT NOT NULL REFERENCES producto(id_producto),
-    id_lote INT REFERENCES lote(id_lote) ON DELETE SET NULL,
+    id_lote INT,
     id_ubicacion INT REFERENCES ubicacion_almacen(id_ubicacion) ON DELETE SET NULL,
     fecha TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     cantidad NUMERIC(14,4) NOT NULL CHECK (cantidad > 0),
     referencia_operacion VARCHAR(100),
-    observaciones TEXT
+    observaciones TEXT,
+    CONSTRAINT fk_movimiento_lote_producto
+        FOREIGN KEY (id_lote, id_producto)
+        REFERENCES lote (id_lote, id_producto)
+        ON DELETE SET NULL (id_lote)
 );
 
 
@@ -172,10 +177,14 @@ CREATE TABLE detalle_conteo (
     id_detalle_conteo SERIAL PRIMARY KEY,
     id_conteo INT NOT NULL REFERENCES conteo_inventario(id_conteo) ON DELETE CASCADE,
     id_producto INT NOT NULL REFERENCES producto(id_producto),
-    id_lote INT REFERENCES lote(id_lote) ON DELETE SET NULL,
+    id_lote INT,
     id_ubicacion INT REFERENCES ubicacion_almacen(id_ubicacion) ON DELETE SET NULL,
     cantidad_sistema NUMERIC(14,4) NOT NULL DEFAULT 0 CHECK (cantidad_sistema >= 0),
-    cantidad_contada NUMERIC(14,4) NOT NULL DEFAULT 0 CHECK (cantidad_contada >= 0)
+    cantidad_contada NUMERIC(14,4) NOT NULL DEFAULT 0 CHECK (cantidad_contada >= 0),
+    CONSTRAINT fk_conteo_lote_producto
+        FOREIGN KEY (id_lote, id_producto)
+        REFERENCES lote (id_lote, id_producto)
+        ON DELETE SET NULL (id_lote)
 );
 
 
