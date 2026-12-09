@@ -8,7 +8,7 @@ INTEGRANTES:
 
 3.Katheryne Flor Aimituma Ccallo - Kathe-fac
 
-4.Rocio Nicole Manzanedo Punto
+4.Rocio Nicole Manzanedo Punto - Choco_c4t
 
 # ERP Minimarket — Base de Datos en PostgreSQL
 
