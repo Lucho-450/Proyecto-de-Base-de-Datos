@@ -186,7 +186,9 @@ CREATE TABLE detalle_conteo (
     CONSTRAINT fk_conteo_lote_producto
         FOREIGN KEY (id_lote, id_producto)
         REFERENCES lote (id_lote, id_producto)
-        ON DELETE SET NULL (id_lote)
+        ON DELETE SET NULL (id_lote),
+    CONSTRAINT uq_detalle_conteo
+        UNIQUE (id_conteo, id_producto, id_lote, id_ubicacion)
 );
 
 
