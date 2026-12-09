@@ -147,7 +147,7 @@ def procesar_recepcion_acid(data: RecepcionRequest):
             ))
 
             if data.cantidad_aceptada > 0:
-              cur.execute("""
+                cur.execute("""
                 INSERT INTO existencia (
                     id_lote,
                     id_ubicacion,
@@ -181,18 +181,8 @@ def procesar_recepcion_acid(data: RecepcionRequest):
                    data.observaciones
                  ))
 
+        
             cur.execute("""
-                SELECT
-                    COALESCE(SUM(dr.cantidad_aceptada), 0) AS cantidad_recibida
-                FROM recepcion_mercaderia rm
-                JOIN detalle_recepcion dr
-                    ON rm.id_recepcion = dr.id_recepcion
-                WHERE rm.id_orden = %s;
-            """, (data.id_orden,))
-
-            total_recibido = cur.fetchone()["cantidad_recibida"]
-
-           cur.execute("""
                 SELECT EXISTS (
                     SELECT 1
                     FROM detalle_orden_compra doc
