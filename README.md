@@ -368,6 +368,18 @@ El procesamiento registra la recepción y sus detalles, actualiza las existencia
 
 La operación utiliza BEGIN, COMMIT y ROLLBACK explícitos, con aislamiento READ COMMITTED y bloqueo de la orden mediante FOR UPDATE.
 
+
+#### Estados de recepción y órdenes de compra
+
+El estado COMPLETADA de una recepción indica que el proceso individual de recepción terminó correctamente, independientemente de las cantidades aceptadas o rechazadas.
+
+Una orden de compra puede tener varias recepciones asociadas. Mientras existan cantidades pendientes de aceptación, la orden conserva su estado anterior.
+
+La orden cambia al estado RECIBIDA únicamente cuando la suma de las cantidades aceptadas alcanza la cantidad solicitada de cada uno de sus productos.
+
+Las cantidades rechazadas no incrementan las existencias ni reducen las cantidades pendientes de la orden. Una recepción totalmente rechazada se registra para mantener la trazabilidad del proceso.
+
+
 ### 7.3. Reportes
 
 | Método | Endpoint | Descripción |
